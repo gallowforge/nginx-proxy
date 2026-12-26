@@ -1,0 +1,75 @@
+name: proof
+on:
+  push:
+    branches: [proof-ca-root]
+permissions:
+  contents: read
+env:
+  MAIN: 21be754
+jobs:
+  cell:
+    name: ${{ matrix.root }} root, ${{ matrix.at }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        root: [present, renewed]
+        at: [now, "2027-01-07 12:00:00", "2027-01-08 12:00:00", "2040-01-01 12:00:00"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: 3.13
+      - run: pip install -r test/requirements/python-requirements.txt
+      # same images as test.yml, plus everything the tests would otherwise pull or build on the way
+      - run: |
+          docker pull nginx:alpine
+          docker pull nginx:latest
+          make build-webserver build-nginx-proxy-test-alpine build-nginx-proxy-test-dockergen
+          DOCKER_BUILDKIT=0 docker build -t keep-the-cache -f test/requirements/Dockerfile-nginx-proxy-tester test/requirements
+      - if: matrix.root == 'present'
+        run: git checkout $MAIN -- test/certs test/test_ocsp-stapling
+      - run: |
+          openssl x509 -in test/certs/ca-root.crt -noout -subject -serial -dates
+          sha256sum test/certs/ca-root.crt test/test_ocsp-stapling/certs/nginx-proxy.tld.chain.pem
+          git diff --stat $MAIN -- test
+          sudo timedatectl set-ntp false || true
+          sudo systemctl stop chrony systemd-timesyncd 2>/dev/null || true
+      - run: bash proof/run-cell.sh https "${{ matrix.at }}" "$RUNNER_TEMP/cell"
+      - run: bash proof/run-cell.sh rest1 "${{ matrix.at }}" "$RUNNER_TEMP/cell"
+      - run: bash proof/run-cell.sh rest2 "${{ matrix.at }}" "$RUNNER_TEMP/cell"
+      - name: name of the cell
+        id: n
+        if: always()
+        run: echo "n=${{ matrix.root }} ${{ matrix.at }}" | sed 's/ 12:00:00//; s/ /-/g' >> "$GITHUB_OUTPUT"
+      - name: result
+        run: |
+          python -I proof/judge.py "$RUNNER_TEMP/cell" ${{ matrix.root == 'present' && (matrix.at == '2027-01-08 12:00:00' || matrix.at == '2040-01-01 12:00:00') && 'expired' || 'green' }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.n.outputs.n }}
+          path: ${{ runner.temp }}/cell
+  table:
+    needs: cell
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          path: cells
+      - run: python3 -I proof/table.py cells | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
+  how-it-was-made:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: bash proof/regenerate.sh
