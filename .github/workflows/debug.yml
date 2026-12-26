@@ -25,6 +25,7 @@ jobs:
       - run: |
           sudo timedatectl set-ntp false || true
           sudo systemctl stop chrony systemd-timesyncd 2>/dev/null || true
+          set +e
           cd test
           one() { echo "=== $1 $(date -u)"; sudo ss -ltnp | grep -E ':(80|443) ' ; timeout 200 pytest --ignore-flaky --color=no test_ssl/test_cert-selection.py > "$RUNNER_TEMP/o" 2>&1; echo "exit $?"; grep -A25 -m1 'COMPOSE SAYS' "$RUNNER_TEMP/o"; tail -3 "$RUNNER_TEMP/o"; }
           one real
