@@ -27,6 +27,9 @@ jobs:
       fail-fast: false
 
     steps:
+      - name: ports 80 and 443 must be free
+        run: sudo ss -ltnp; ! sudo ss -ltnH | grep -E ':(80|443) '
+
       - uses: actions/checkout@v7
 
       - name: Set up Python 3.13
