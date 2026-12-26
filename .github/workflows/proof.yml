@@ -42,6 +42,7 @@ jobs:
           git diff --stat $MAIN -- test
           sudo timedatectl set-ntp false || true
           sudo systemctl stop chrony systemd-timesyncd 2>/dev/null || true
+      - run: bash proof/run-cell.sh build now "$RUNNER_TEMP/cell"
       - run: bash proof/run-cell.sh https "${{ matrix.at }}" "$RUNNER_TEMP/cell"
       - run: bash proof/run-cell.sh rest1 "${{ matrix.at }}" "$RUNNER_TEMP/cell"
       - run: bash proof/run-cell.sh rest2 "${{ matrix.at }}" "$RUNNER_TEMP/cell"

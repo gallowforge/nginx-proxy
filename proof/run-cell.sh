@@ -1,16 +1,18 @@
 #!/bin/bash
-# usage: run-cell.sh <shard: https|rest1|rest2> <now | "YYYY-MM-DD HH:MM:SS" (UTC)> <output dir>
+# usage: run-cell.sh <shard: build|https|rest1|rest2> <now | "YYYY-MM-DD HH:MM:SS" (UTC)> <output dir>
 # Runs one part of the test suite with the machine's clock set to the given moment, then puts the clock back.
 set -u
 shard=$1 clock=$2 out=$3
 cd "$(git rev-parse --show-toplevel)/test" || exit 1
 mkdir -p "$out"
 https="test_ssl test_fallback test_virtual-path test_headers test_trust-downstream-proxy test_external-ports test_keepalive test_resolvers test_workdir test_host-network-mode"
-rest1="test_acme-http-challenge-location test_build test_custom test_custom-error-page test_debug-endpoint test_default-host test_docker-unix-socket test_dockergen test_enable-http-on-missing-cert test_events"
+rest1="test_acme-http-challenge-location test_custom test_custom-error-page test_debug-endpoint test_default-host test_docker-unix-socket test_dockergen test_enable-http-on-missing-cert test_events"
 case $shard in
+  # test_build builds an image with apt and pip from the internet, which cannot work with a moved clock: always the real clock
+  build) dirs=test_build clock=now;;
   https) dirs=$https;;
   rest1) dirs=$rest1;;
-  rest2) dirs=$(for d in test_*; do case " $https $rest1 " in *" $d "*) ;; *) echo "$d";; esac; done);;
+  rest2) dirs=$(for d in test_*; do case " test_build $https $rest1 " in *" $d "*) ;; *) echo "$d";; esac; done);;
 esac
 if sudo ss -ltnpH | grep -E ':(80|443) '; then echo "a port the containers publish is taken on this runner, nothing measured"; exit 1; fi
 up() { cut -d' ' -f1 /proc/uptime; }

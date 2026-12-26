@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 d, want = sys.argv[1:]
 res, why = {}, {}
 files = sorted(glob.glob(d + "/*.xml"))
-assert len(files) == 3, files
+assert len(files) == 4, files
 for f in files:
     for c in ET.parse(f).getroot().iter("testcase"):
         n = c.get("classname") + "::" + c.get("name")
