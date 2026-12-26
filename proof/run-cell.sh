@@ -12,6 +12,7 @@ case $shard in
   rest1) dirs=$rest1;;
   rest2) dirs=$(for d in test_*; do case " $https $rest1 " in *" $d "*) ;; *) echo "$d";; esac; done);;
 esac
+if sudo ss -ltnpH | grep -E ':(80|443) '; then echo "a port the containers publish is taken on this runner, nothing measured"; exit 1; fi
 up() { cut -d' ' -f1 /proc/uptime; }
 t0=$(date +%s) u0=$(up)
 put_back() { [ "$clock" = now ] || sudo date -u -s "@$(awk -v t="$t0" -v a="$u0" -v b="$(up)" 'BEGIN{printf "%.0f", t+b-a}')" >/dev/null; }
