@@ -16,7 +16,7 @@ jobs:
       max-parallel: 6
       matrix:
         root: [present, renewed]
-        at: [now, "2027-01-07 12:00:00", "2027-01-08 12:00:00", "2040-01-01 12:00:00"]
+        at: [now, "2027-01-07 12:00:00", "2027-01-08 12:00:00", "2034-01-01 12:00:00"]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,7 +48,7 @@ jobs:
         run: echo "n=${{ matrix.root }} ${{ matrix.at }}" | sed 's/ 12:00:00//; s/ /-/g' >> "$GITHUB_OUTPUT"
       - name: result
         run: |
-          python -I proof/judge.py "$RUNNER_TEMP/cell" ${{ matrix.root == 'present' && (matrix.at == '2027-01-08 12:00:00' || matrix.at == '2040-01-01 12:00:00') && 'expired' || 'green' }}
+          python -I proof/judge.py "$RUNNER_TEMP/cell" ${{ matrix.root == 'present' && (matrix.at == '2027-01-08 12:00:00' || matrix.at == '2034-01-01 12:00:00') && 'expired' || 'green' }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
