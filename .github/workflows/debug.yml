@@ -7,22 +7,30 @@ permissions:
 jobs:
   d:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
-      - run: docker pull -q nginx:alpine; make build-webserver build-nginx-proxy-test-alpine > /dev/null 2>&1; docker version; docker compose version
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: 3.13
+      - run: pip install -q -r test/requirements/python-requirements.txt
+      - run: |
+          docker pull -q nginx:alpine; docker pull -q nginx:latest
+          make build-webserver build-nginx-proxy-test-alpine build-nginx-proxy-test-dockergen >/dev/null 2>&1
+          sudo ss -ltnp
+          sed -i "s/logging.error(f\"Error while running '{compose_cmd.getvalue()}'\")/logging.error('COMPOSE SAYS ' + e.output.decode())/" test/conftest.py
+          git diff test/conftest.py
       - run: |
           sudo timedatectl set-ntp false || true
           sudo systemctl stop chrony systemd-timesyncd 2>/dev/null || true
           cd test
-          export PYTEST_MODULE_PATH=$PWD/test_ssl
-          C="docker compose --project-name test_hsts --file $PWD/compose.base.yml --file $PWD/test_ssl/compose.base.override.yml --file $PWD/test_ssl/test_hsts.yml"
-          try() { echo "=== $1 $(date -u)"; timeout 60 $C up --detach 2>&1 | tail -15; echo "exit ${PIPESTATUS[0]}"; docker ps -a --format '{{.Names}} {{.Status}}'; timeout 60 $C down --volumes 2>&1 | tail -3; }
-          try real
+          one() { echo "=== $1 $(date -u)"; sudo ss -ltnp | grep -E ':(80|443) ' ; timeout 200 pytest --ignore-flaky --color=no test_ssl/test_cert-selection.py > "$RUNNER_TEMP/o" 2>&1; echo "exit $?"; grep -A25 -m1 'COMPOSE SAYS' "$RUNNER_TEMP/o"; tail -3 "$RUNNER_TEMP/o"; }
+          one real
           t0=$(date +%s); u0=$(cut -d. -f1 /proc/uptime)
           back() { sudo date -u -s "@$((t0 + $(cut -d. -f1 /proc/uptime) - u0))" >/dev/null; }
           trap back EXIT
-          for d in "2027-01-07 12:00:00" "2027-01-08 12:00:00"; do sudo date -u -s "$d" >/dev/null; try "$d"; done
-          back; try "real again"
-          sudo date -u -s "2027-01-07 12:00:00" >/dev/null; sudo systemctl restart docker; try "7 Jan, docker restarted"
-          back; sudo journalctl -u docker --no-pager -n 60 | cut -c1-300
+          sudo date -u -s "2027-01-07 12:00:00" >/dev/null; one moved
+          sleep 20; sudo ss -ltnp; one "moved, later"
+          back; systemctl list-units --state=running --no-pager | cat; sudo journalctl --since "2027-01-07" --no-pager | grep -viE 'docker|containerd|veth|br-' | tail -40 | cut -c1-200
