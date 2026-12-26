@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - main
+      - proof-own-tests
     paths-ignore:
       - "LICENSE"
       - "**.md"
